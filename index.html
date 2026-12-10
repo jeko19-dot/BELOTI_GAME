@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="ka">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>გურული ბელოტი - ონლაინ</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+  body { background: #0b3d24; color: #fff; min-height: 100vh; display: flex; flex-direction: column; align-items: center; }
+
+  #lobby { margin-top: 45px; background: rgba(0,0,0,0.52); padding: 28px; border-radius: 16px; width: 92%; max-width: 440px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.6); }
+  #lobby h1 { margin-bottom: 18px; color: #ffd700; font-size: 27px; }
+  #lobby input { width: 100%; padding: 12px; margin-bottom: 12px; border-radius: 8px; border: none; font-size: 16px; }
+  .seat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+  .seat-btn { padding: 11px; border: 2px solid #2e7d52; background: #145232; color: #fff; border-radius: 8px; cursor: pointer; font-weight: bold; }
+  .seat-btn.selected { border-color: #ffd700; background: #1f7a4c; }
+  .primary-btn { width: 100%; padding: 13px; background: #ffd700; color: #111; font-weight: bold; font-size: 16px; border: none; border-radius: 8px; cursor: pointer; }
+  .primary-btn:hover { background: #ffea55; }
+
+  #game { display: none; width: 100%; max-width: 1020px; flex: 1; flex-direction: column; justify-content: space-between; padding: 10px; }
+  .top-bar { display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.5); padding: 10px 14px; border-radius: 10px; font-size: 13px; flex-wrap: wrap; gap: 8px; }
+  .badge { background: #ffd700; color: #111; padding: 2px 8px; border-radius: 6px; font-weight: bold; }
+
+  .table-area { position: relative; flex: 1; min-height: 380px; display: flex; align-items: center; justify-content: center; margin: 10px 0; background: radial-gradient(circle, #146b3e 0%, #09331d 100%); border: 4px solid #3d2511; border-radius: 24px; box-shadow: inset 0 0 40px rgba(0,0,0,0.65); }
+
+  .player-box { position: absolute; background: rgba(0,0,0,0.65); padding: 9px 13px; border-radius: 10px; text-align: center; font-size: 13px; border: 2px solid transparent; min-width: 135px; line-height: 1.35; }
+  .player-box.active-turn { border-color: #ffd700; box-shadow: 0 0 14px rgba(255,215,0,0.7); }
+  .pts-tag { display: inline-block; margin-top: 3px; background: rgba(255,215,0,0.18); color: #ffd700; padding: 1px 6px; border-radius: 5px; font-size: 12px; font-weight: bold; }
+  .pos-top { top: 10px; }
+  .pos-left { left: 10px; }
+  .pos-right { right: 10px; }
+  .pos-bottom { bottom: 10px; }
+
+  .center-zone { display: flex; flex-direction: column; align-items: center; gap: 10px; z-index: 5; max-width: 76%; }
+  .trick-cards { display: flex; gap: 10px; min-height: 102px; align-items: center; justify-content: center; flex-wrap: wrap; }
+  .played-slot { display: flex; flex-direction: column; align-items: center; font-size: 11px; color: #eee; }
+
+  .card { width: 62px; height: 92px; background: #fff; color: #111; border-radius: 8px; display: flex; flex-direction: column; justify-content: space-between; padding: 5px; font-weight: bold; font-size: 16px; box-shadow: 0 4px 10px rgba(0,0,0,0.45); user-select: none; transition: transform 0.15s; }
+  .card.red { color: #d32f2f; }
+  .card-center { font-size: 24px; text-align: center; }
+
+  .hand-area { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; padding: 8px 0 14px; min-height: 112px; }
+  .hand-area .card.playable { cursor: pointer; border: 2px solid #ffd700; }
+  .hand-area .card.playable:hover { transform: translateY(-12px); }
+  .hand-area .card.disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .bid-controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; background: rgba(0,0,0,0.82); padding: 10px; border-radius: 12px; }
+  .bid-btn { padding: 8px 13px; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 14px; }
+  .btn-take { background: #4caf50; color: #fff; }
+  .btn-pass { background: #e53935; color: #fff; }
+  .btn-suit { background: #fff; color: #111; }
+  .status-msg { background: rgba(0,0,0,0.75); padding: 7px 14px; border-radius: 18px; font-size: 13px; color: #ffd700; text-align: center; line-height: 1.4; }
+</style>
+</head>
+<body>
+
+<div id="lobby">
+  <h1>♠️ გურული ბელოტი ♥️</h1>
+  <input type="text" id="playerName" placeholder="შენი სახელი (მაგ: ჯეკო)" maxlength="15">
+  <input type="text" id="roomCode" placeholder="ოთახის კოდი (მაგ: 7777)" maxlength="12">
+  <div style="margin-bottom:8px; font-size:13px; color:#ccc;">ადგილი (1 და 3 = გუნდი A | 2 და 4 = გუნდი B):</div>
+  <div class="seat-grid">
+    <button class="seat-btn selected" onclick="selectSeat(0)">ადგილი 1 (გუნდი A)</button>
+    <button class="seat-btn" onclick="selectSeat(1)">ადგილი 2 (გუნდი B)</button>
+    <button class="seat-btn" onclick="selectSeat(2)">ადგილი 3 (გუნდი A)</button>
+    <button class="seat-btn" onclick="selectSeat(3)">ადგილი 4 (გუნდი B)</button>
+  </div>
+  <button class="primary-btn" onclick="joinRoom()">მაგიდასთან დაჯდომა</button>
+</div>
+
+<div id="game">
+  <div class="top-bar">
+    <div>ოთახი: <span class="badge" id="dispRoom"></span> <button onclick="copyLink()" style="padding:2px 7px; border-radius:5px; border:none; cursor:pointer; font-weight:bold;">ლინკი</button></div>
+    <div>კოზირი: <span class="badge" id="dispTrump">-</span></div>
+    <div>ჯამური ქულა: <b>გუნდი A: <span id="scoreA">0</span></b> | <b>გუნდი B: <span id="scoreB">0</span></b></div>
+    <div>ხელის ქულა: A: <span id="roundA">0</span> | B: <span id="roundB">0</span></div>
+  </div>
+
+  <div class="table-area">
+    <div class="player-box pos-top" id="pbox-top">მოთამაშე</div>
+    <div class="player-box pos-left" id="pbox-left">მოთამაშე</div>
+    <div class="player-box pos-right" id="pbox-right">მოთამაშე</div>
+    <div class="player-box pos-bottom" id="pbox-bottom">მოთამაშე</div>
+
+    <div class="center-zone">
+      <div class="status-msg" id="statusText">ველოდებით მოთამაშეებს...</div>
+      <div class="trick-cards" id="centerCards"></div>
+      <div class="bid-controls" id="bidControls" style="display:none;"></div>
+      <button class="primary-btn" id="startBtn" style="display:none; width:auto; padding:10px 22px;" onclick="startDealStep1()">დარიგების დაწყება (3 კარტი)</button>
+    </div>
+  </div>
+
+  <div class="hand-area" id="myHand"></div>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getDatabase, ref, set, get, update, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyBFs2kUc6GxT6wl6gGfSef78xfmrOo1ImQ",
+    authDomain: "beloti-1c080.firebaseapp.com",
+    databaseURL: "https://beloti-1c080-default-rtdb.firebaseio.com",
+    projectId: "beloti-1c080",
+    storageBucket: "beloti-1c080.firebasestorage.app",
+    messagingSenderId: "613539489417",
+    appId: "1:613539489417:web:ee457091069cd877b34858",
+    measurementId: "G-FKTTGSYL7Y"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
+
+  const urlParams = new URLSearchParams(window.location.search);
+  if (urlParams.get('room')) {
+    document.getElementById('roomCode').value = urlParams.get('room');
+  }
+
+  let mySeat = 0;
+  let myName = "";
+  let roomCode = "";
+  let roomRef = null;
+  let currentState = null;
+
+  const SUITS = ['♠', '♥', '♦', '♣'];
+  const RANKS = ['7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+  const SUIT_NAMES = { '♠': 'ყვავი ♠', '♥': 'გული ♥', '♦': 'აგური ♦', '♣': 'ჯვარი ♣' };
+
+  window.selectSeat = (s) => {
+    mySeat = s;
+    document.querySelectorAll('.seat-btn').forEach((b, i) => b.classList.toggle('selected', i === s));
+  };
+
+  window.copyLink = () => {
+    const link = `${window.location.origin}${window.location.pathname}?room=${roomCode}`;
+    navigator.clipboard.writeText(link);
+    alert("ლინკი დაკოპირდა:\n" + link);
+  };
+
+  window.joinRoom = async () => {
+    myName = document.getElementById('playerName').value.trim() || `მოთამაშე ${mySeat + 1}`;
+    roomCode = document.getElementById('roomCode').value.trim().toLowerCase();
+    if (!roomCode) return alert("ჩაწერე ოთახის კოდი!");
+
+    roomRef = ref(db, `rooms/${roomCode}`);
+    const snap = await get(roomRef);
+
+    if (!snap.exists()) {
+      await set(roomRef, {
+        players: { [mySeat]: { name: myName } },
+        scores: { A: 0, B: 0 },
+        dealer: 0,
+        phase: 'waiting',
+        lastMsg: 'დააჭირე "დარიგების დაწყებას" — ჯერ 3 კარტი დარიგდება, მერე 2'
+      });
+    } else {
+      await update(ref(db, `rooms/${roomCode}/players`), {
+        [mySeat]: { name: myName }
+      });
+    }
+
+    document.getElementById('lobby').style.display = 'none';
+    document.getElementById('game').style.display = 'flex';
+    document.getElementById('dispRoom').innerText = roomCode;
+
+    onValue(roomRef, (snapshot) => {
+      currentState = snapshot.val();
+      if (currentState) renderGame(currentState);
+    });
+  };
+
+  function createDeck() {
+    let deck = [];
+    for (let s of SUITS) {
+      for (let r of RANKS) deck.push({ s, r, id: r + s });
+    }
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+    return deck;
+  }
+
+  function sortHand(hand, trump) {
+    const order = { 'A': 8, '10': 7, 'K': 6, 'Q': 5, 'J': 4, '9': 3, '8': 2, '7': 1 };
+    const trumpOrder = { 'J': 8, '9': 7, 'A': 6, '10': 5, 'K': 4, 'Q': 3, '8': 2, '7': 1 };
+    return [...hand].sort((a, b) => {
+      if (a.s !== b.s) return SUITS.indexOf(a.s) - SUITS.indexOf(b.s);
+      return a.s === trump ? trumpOrder[b.r] - trumpOrder[a.r] : order[b.r] - order[a.r];
+    });
+  }
+
+  // ეტაპი 1: თავიდან 3-3 კარტი ყველას
+  window.startDealStep1 = async () => {
+    const deck = createDeck();
+    const hands = {
+      0: deck.slice(0, 3),
+      1: deck.slice(3, 6),
+      2: deck.slice(6, 9),
+      3: deck.slice(9, 12)
+    };
+    const remaining = deck.slice(12);
+
+    await update(roomRef, {
+      phase: 'deal2_ready',
+      hands,
+      remaining,
+      turnedCard: null,
+      trump: null,
+      taker: null,
+      trick: [],
+      roundPoints: { A: 0, B: 0 },
+      tricksWon: { A: 0, B: 0 },
+      lastMsg: 'დარიგდა 3-3 კარტი. ახლა დამატებით 2-2 კარტი დარიგდება!'
+    });
+  };
+
+  // ეტაპი 2: კიდევ 2-2 კარტი ყველას (ჯამში 5-5) + კოზირის კარტის გახსნა
+  window.startDealStep2 = async () => {
+    const s = currentState;
+    let rem = [...(s.remaining || [])];
+    let hands = JSON.parse(JSON.stringify(s.hands));
+
+    for (let i = 0; i < 4; i++) {
+      hands[i].push(rem.pop(), rem.pop());
+      hands[i] = sortHand(hands[i], null);
+    }
+    const turnedCard = rem.pop();
+    const firstTurn = ((s.dealer ?? 0) + 1) % 4;
+
+    await update(roomRef, {
+      phase: 'bidding1',
+      turn: firstTurn,
+      hands,
+      turnedCard,
+      remaining: rem,
+      lastMsg: `ხელშია 5-5 კარტი. ${getPlayerName(firstTurn)} ირჩევს კოზირს (1-ლი წრე: ${SUIT_NAMES[turnedCard.s]})`
+    });
+  };
+
+  function getPlayerName(seat) {
+    return currentState?.players?.[seat]?.name || `ადგილი ${seat + 1}`;
+  }
+
+  // კომბინაციების დათვლა (ტერცი/4/5 მიყოლებით + 4 ვალე/კაროლი/დამა)
+  function calculateCombinations(handsObj) {
+    let comboPts = { A: 0, B: 0 };
+    let notes = [];
+
+    for (let seat = 0; seat < 4; seat++) {
+      const hand = handsObj?.[seat] || [];
+      const team = seat % 2 === 0 ? 'A' : 'B';
+      let pScore = 0;
+
+      // 4 ერთნაირი: 4 ვალე=200, 4 კაროლი=150, 4 დამა=100
+      for (let r of RANKS) {
+        if (hand.filter(c => c.r === r).length === 4) {
+          if (r === 'J') { pScore += 200; notes.push(`${getPlayerName(seat)}: 4 ვალე (+200)`); }
+          if (r === 'K') { pScore += 150; notes.push(`${getPlayerName(seat)}: 4 კაროლი (+150)`); }
+          if (r === 'Q') { pScore += 100; notes.push(`${getPlayerName(seat)}: 4 დამა (+100)`); }
+        }
+      }
+
+      // მიყოლებით ერთ ფერში: 3=+20, 4=+50, 5=+100
+      for (let s of SUITS) {
+        const indices = hand
+          .filter(c => c.s === s)
+          .map(c => RANKS.indexOf(c.r))
+          .sort((a, b) => a - b);
+
+        let run = 1;
+        let maxRun = 1;
+        for (let i = 1; i < indices.length; i++) {
+          if (indices[i] === indices[i - 1] + 1) {
+            run++;
+            if (run > maxRun) maxRun = run;
+          } else {
+            run = 1;
+          }
+        }
+        if (maxRun >= 5) {
+          pScore += 100;
+          notes.push(`${getPlayerName(seat)}: 5 მიყოლებით (${s}) (+100)`);
+        } else if (maxRun === 4) {
+          pScore += 50;
+          notes.push(`${getPlayerName(seat)}: 4 მიყოლებით (${s}) (+50)`);
+        } else if (maxRun === 3) {
+          pScore += 20;
+          notes.push(`${getPlayerName(seat)}: ტერცია (${s}) (+20)`);
+        }
+      }
+
+      comboPts[team] += pScore;
+    }
+
+    return { comboPts, notes };
+  }
+
+  window.handleBid = async (action, chosenSuit = null) => {
+    const s = currentState;
+    if (s.turn !== mySeat) return;
+
+    if (action === 'take' || action === 'choose') {
+      const trump = action === 'take' ? s.turnedCard.s : chosenSuit;
+      let hands = JSON.parse(JSON.stringify(s.hands));
+      let rem = [...(s.remaining || [])];
+
+      // თითოეულს ემატება 3-3 კარტი, რომ საბოლოოდ 8-8 კარტი ჰქონდეს
+      for (let i = 0; i < 4; i++) {
+        hands[i].push(rem.pop(), rem.pop(), rem.pop());
+      }
+
+      const { comboPts, notes } = calculateCombinations(hands);
+      for (let i = 0; i < 4; i++) {
+        hands[i] = sortHand(hands[i], trump);
+      }
+
+      const firstPlayer = ((s.dealer ?? 0) + 1) % 4;
+      const comboText = notes.length ? ` | კომბინაციები: ${notes.join(', ')}` : '';
+
+      await update(roomRef, {
+        phase: 'playing',
+        trump,
+        taker: mySeat,
+        hands,
+        comboPts,
+        turn: firstPlayer,
+        trickLeader: firstPlayer,
+        trick: [],
+        lastMsg: `კოზირი: ${SUIT_NAMES[trump]} (აიღო ${getPlayerName(mySeat)}-მა). სვლა: ${getPlayerName(firstPlayer)}${comboText}`
+      });
+    } else if (action === 'pass') {
+      const nextTurn = (s.turn + 1) % 4;
+      const firstBidder = ((s.dealer ?? 0) + 1) % 4;
+
+      if (nextTurn === firstBidder) {
+        if (s.phase === 'bidding1') {
+          await update(roomRef, {
+            phase: 'bidding2',
+            turn: firstBidder,
+            lastMsg: `წრე 2: ${getPlayerName(firstBidder)} ირჩევს ნებისმიერ სხვა კოზირს (ან პასი)`
+          });
+        } else {
+          const nextDealer = ((s.dealer ?? 0) + 1) % 4;
+          await update(roomRef, {
+            dealer: nextDealer,
+            phase: 'waiting',
+            lastMsg: `ყველამ პასი თქვა! თავიდან დარიგება (ჯერ 3 კარტი).`
+          });
+        }
+      } else {
+        await update(roomRef, {
+          turn: nextTurn,
+          lastMsg: `${getPlayerName(mySeat)}: პასი. სვლა: ${getPlayerName(nextTurn)}`
+        });
+      }
+    }
+  };
+
+  function getCardPoints(card, trump) {
+    if (card.s === trump) {
+      return { 'J': 20, '9': 14, 'A': 11, '10': 10, 'K': 4, 'Q': 3, '8': 0, '7': 0 }[card.r];
+    }
+    return { 'A': 11, '10': 10, 'K': 4, 'Q': 3, 'J': 2, '9': 0, '8': 0, '7': 0 }[card.r];
+  }
+
+  function getCardPower(card, trump, leadSuit) {
+    if (card.s === trump) {
+      return 100 + { 'J': 8, '9': 7, 'A': 6, '10': 5, 'K': 4, 'Q': 3, '8': 2, '7': 1 }[card.r];
+    }
+    if (card.s === leadSuit) {
+      return 50 + { 'A': 8, '10': 7, 'K': 6, 'Q': 5, 'J': 4, '9': 3, '8': 2, '7': 1 }[card.r];
+    }
+    return 0;
+  }
+
+  function getTrickWinner(trick, trump) {
+    const leadSuit = trick[0].card.s;
+    let best = trick[0];
+    let bestPower = getCardPower(best.card, trump, leadSuit);
+    for (let i = 1; i < trick.length; i++) {
+      const p = getCardPower(trick[i].card, trump, leadSuit);
+      if (p > bestPower) {
+        best = trick[i];
+        bestPower = p;
+      }
+    }
+    return best.seat;
+  }
+
+  // წესები: ფერის მიყოლა + კოზირზე გადახდა (მათ შორის როცა კოზირი ჩამოდის და უფრო მაღალი გიჭირავს)
+  function getLegalCards(hand, trick, trump) {
+    if (!trick || trick.length === 0) return hand;
+    const leadSuit = trick[0].card.s;
+    const trumpsOnTable = trick.filter(t => t.card.s === trump);
+    const highestTrumpPowerOnTable = trumpsOnTable.length > 0
+      ? Math.max(...trumpsOnTable.map(t => getCardPower(t.card, trump, leadSuit)))
+      : 0;
+
+    const sameSuit = hand.filter(c => c.s === leadSuit);
+
+    // თუ ჩამოსული ფერი აქვს
+    if (sameSuit.length > 0) {
+      if (leadSuit === trump) {
+        const higherTrumps = sameSuit.filter(c => getCardPower(c, trump, leadSuit) > highestTrumpPowerOnTable);
+        if (higherTrumps.length > 0) return higherTrumps;
+      }
+      return sameSuit;
+    }
+
+    // ჩამოსული ფერი არ აქვს:
+    const myTrumps = hand.filter(c => c.s === trump);
+    const higherMyTrumps = myTrumps.filter(c => getCardPower(c, trump, leadSuit) > highestTrumpPowerOnTable);
+
+    // თუ მაგიდაზე კოზირია ჩამოსული და უფრო მაღალი კოზირი გიჭირავს -> აუცილებლად უნდა გადაახდე
+    if (trumpsOnTable.length > 0 && higherMyTrumps.length > 0) {
+      return higherMyTrumps;
+    }
+
+    // თუ მეწყვილეს მიჰყავს ხელი და გადასახდელი კოზირი არ არის -> შეუძლია ნებისმიერი ჩააგდოს
+    const currentWinSeat = getTrickWinner(trick, trump);
+    const partnerWinning = (currentWinSeat % 2) === (mySeat % 2);
+    if (partnerWinning) return hand;
+
+    // მოწინააღმდეგეს მიჰყავს ხელი -> ჭრის კოზირით თუ აქვს
+    if (myTrumps.length > 0) {
+      if (higherMyTrumps.length > 0) return higherMyTrumps;
+      return myTrumps;
+    }
+
+    return hand;
+  }
+
+  window.playCard = async (cardId) => {
+    const s = currentState;
+    if (s.phase !== 'playing' || s.turn !== mySeat) return;
+
+    const myHand = s.hands[mySeat] || [];
+    const legal = getLegalCards(myHand, s.trick || [], s.trump);
+    const chosen = legal.find(c => c.id === cardId);
+    if (!chosen) return;
+
+    const newHand = myHand.filter(c => c.id !== cardId);
+    const newTrick = [...(s.trick || []), { seat: mySeat, card: chosen }];
+
+    if (newTrick.length < 4) {
+      const nextTurn = (mySeat + 1) % 4;
+      await update(roomRef, {
+        [`hands/${mySeat}`]: newHand,
+        trick: newTrick,
+        turn: nextTurn,
+        lastMsg: `სვლა: ${getPlayerName(nextTurn)}`
+      });
+    } else {
+      const winner = getTrickWinner(newTrick, s.trump);
+      const winTeam = winner % 2 === 0 ? 'A' : 'B';
+      const trickPts = newTrick.reduce((sum, item) => sum + getCardPoints(item.card, s.trump), 0);
+
+      let roundPoints = { ...s.roundPoints };
+      let tricksWon = { ...s.tricksWon };
+      roundPoints[winTeam] += trickPts;
+      tricksWon[winTeam] += 1;
+
+      const isLastTrick = newHand.length === 0;
+      if (isLastTrick) {
+        roundPoints[winTeam] += 10; // ბოლო მაგიდის +10 ქულა
+      }
+
+      await update(roomRef, {
+        [`hands/${mySeat}`]: newHand,
+        trick: newTrick,
+        turn: -1,
+        roundPoints,
+        tricksWon,
+        lastMsg: `ხელი წაიღო ${getPlayerName(winner)}-მა (+${trickPts + (isLastTrick ? 10 : 0)} ქულა)`
+      });
+
+      setTimeout(async () => {
+        if (!isLastTrick) {
+          await update(roomRef, {
+            trick: [],
+            turn: winner,
+            trickLeader: winner
+          });
+        } else {
+          await finishRound(s, roundPoints, tricksWon);
+        }
+      }, 1300);
+    }
+  };
+
+  async function finishRound(s, roundPoints, tricksWon) {
+    const takerTeam = s.taker % 2 === 0 ? 'A' : 'B';
+    const defTeam = takerTeam === 'A' ? 'B' : 'A';
+    const combo = s.comboPts || { A: 0, B: 0 };
+
+    let baseA = roundPoints.A + combo.A;
+    let baseB = roundPoints.B + combo.B;
+
+    // კაპოტი = 250 ქულა
+    const isCapotA = tricksWon.A === 8;
+    const isCapotB = tricksWon.B === 8;
+    if (isCapotA) { baseA = 250 + combo.A; baseB = 0; }
+    if (isCapotB) { baseB = 250 + combo.B; baseA = 0; }
+
+    let addA = 0, addB = 0, summary = "";
+
+    if (takerTeam === 'A') {
+      if (baseA >= baseB) {
+        addA = baseA;
+        addB = baseB;
+        summary = `${isCapotA ? 'კაპო! ' : ''}გუნდმა A შეასრულა (+${addA} / +${addB})`;
+      } else {
+        // ჩავარდნა: მთლიანი მაგიდა (კარტი+10) მოწინააღმდეგეს + კომბინაციები + 50 ქულა
+        const tablePlus10 = roundPoints.A + roundPoints.B;
+        addA = -50;
+        addB = tablePlus10 + combo.B + 50;
+        summary = `გუნდი A ჩავარდა! გუნდ A: -50 | გუნდ B: +${addB}`;
+      }
+    } else {
+      if (baseB >= baseA) {
+        addA = baseA;
+        addB = baseB;
+        summary = `${isCapotB ? 'კაპო! ' : ''}გუნდმა B შეასრულა (+${addA} / +${addB})`;
+      } else {
+        const tablePlus10 = roundPoints.A + roundPoints.B;
+        addB = -50;
+        addA = tablePlus10 + combo.A + 50;
+        summary = `გუნდი B ჩავარდა! გუნდ B: -50 | გუნდ A: +${addA}`;
+      }
+    }
+
+    const totalA = (s.scores?.A || 0) + addA;
+    const totalB = (s.scores?.B || 0) + addB;
+    const nextDealer = ((s.dealer ?? 0) + 1) % 4;
+
+    await update(roomRef, {
+      phase: 'waiting',
+      trick: [],
+      scores: { A: totalA, B: totalB },
+      dealer: nextDealer,
+      lastMsg: `${summary} | სულ: A=${totalA}, B=${totalB}`
+    });
+  }
+
+  function createCardHTML(card, extraClass = "", onClickAttr = "") {
+    const isRed = card.s === '♥' || card.s === '♦';
+    return `<div class="card ${isRed ? 'red' : ''} ${extraClass}" ${onClickAttr}>
+      <div>${card.r}${card.s}</div>
+      <div class="card-center">${card.s}</div>
+      <div style="text-align:right">${card.r}${card.s}</div>
+    </div>`;
+  }
+
+  function renderGame(s) {
+    const scoreA = s.scores?.A || 0;
+    const scoreB = s.scores?.B || 0;
+
+    document.getElementById('dispTrump').innerText = s.trump ? SUIT_NAMES[s.trump] : '-';
+    document.getElementById('scoreA').innerText = scoreA;
+    document.getElementById('scoreB').innerText = scoreB;
+    document.getElementById('roundA').innerText = s.roundPoints?.A || 0;
+    document.getElementById('roundB').innerText = s.roundPoints?.B || 0;
+    document.getElementById('statusText').innerText = s.lastMsg || "მზადაა დასაწყებად";
+
+    const relSeats = {
+      bottom: mySeat,
+      right: (mySeat + 1) % 4,
+      top: (mySeat + 2) % 4,
+      left: (mySeat + 3) % 4
+    };
+
+    for (let [pos, seat] of Object.entries(relSeats)) {
+      const el = document.getElementById(`pbox-${pos}`);
+      const pName = s.players?.[seat]?.name || `ცარიელი (${seat + 1})`;
+      const teamLabel = seat % 2 === 0 ? 'A' : 'B';
+      const teamTotal = teamLabel === 'A' ? scoreA : scoreB;
+      const teamRound = teamLabel === 'A' ? (s.roundPoints?.A || 0) : (s.roundPoints?.B || 0);
+      const cardCount = s.hands?.[seat]?.length || 0;
+
+      el.innerHTML = `
+        <b>${pName}</b> (გუნდი ${teamLabel})<br>
+        <small>კარტი: ${cardCount}</small><br>
+        <span class="pts-tag">ჯამი: ${teamTotal} | ხელი: ${teamRound}</span>
+      `;
+      el.classList.toggle('active-turn', s.turn === seat);
+    }
+
+    const startBtn = document.getElementById('startBtn');
+    const playerCount = Object.keys(s.players || {}).length;
+
+    if (s.phase === 'waiting') {
+      startBtn.style.display = 'block';
+      startBtn.onclick = startDealStep1;
+      startBtn.innerText = playerCount < 4
+        ? `დარიგება (3 კარტი) — ${playerCount}/4 კაცი`
+        : 'დარიგების დაწყება (3 კარტი)';
+    } else if (s.phase === 'deal2_ready') {
+      startBtn.style.display = 'block';
+      startBtn.onclick = startDealStep2;
+      startBtn.innerText = 'დაამატე 2-2 კარტი და გახსენი კოზირი';
+    } else {
+      startBtn.style.display = 'none';
+    }
+
+    const centerEl = document.getElementById('centerCards');
+    const bidEl = document.getElementById('bidControls');
+    centerEl.innerHTML = '';
+    bidEl.style.display = 'none';
+    bidEl.innerHTML = '';
+
+    if ((s.phase === 'bidding1' || s.phase === 'bidding2') && s.turnedCard) {
+      centerEl.innerHTML = `<div class="played-slot">${createCardHTML(s.turnedCard)}<span>გახსნილი კარტი</span></div>`;
+      if (s.turn === mySeat) {
+        bidEl.style.display = 'flex';
+        if (s.phase === 'bidding1') {
+          bidEl.innerHTML = `
+            <button class="bid-btn btn-take" onclick="handleBid('take')">აღება (${SUIT_NAMES[s.turnedCard.s]})</button>
+            <button class="bid-btn btn-pass" onclick="handleBid('pass')">პასი</button>
+          `;
+        } else {
+          const otherSuits = SUITS.filter(suit => suit !== s.turnedCard.s);
+          bidEl.innerHTML = otherSuits.map(suit =>
+            `<button class="bid-btn btn-suit" onclick="handleBid('choose', '${suit}')">${SUIT_NAMES[suit]}</button>`
+          ).join('') + `<button class="bid-btn btn-pass" onclick="handleBid('pass')">პასი</button>`;
+        }
+      }
+    } else if (s.trick && s.trick.length > 0) {
+      centerEl.innerHTML = s.trick.map(t =>
+        `<div class="played-slot">${createCardHTML(t.card)}<span>${getPlayerName(t.seat)}</span></div>`
+      ).join('');
+    }
+
+    const myHandEl = document.getElementById('myHand');
+    const myCards = s.hands?.[mySeat] || [];
+    const legalCards = (s.phase === 'playing' && s.turn === mySeat) ? getLegalCards(myCards, s.trick || [], s.trump) : [];
+
+    myHandEl.innerHTML = myCards.map(c => {
+      if (s.phase === 'playing' && s.turn === mySeat) {
+        const isLegal = legalCards.some(lc => lc.id === c.id);
+        return createCardHTML(c, isLegal ? 'playable' : 'disabled', isLegal ? `onclick="playCard('${c.id}')"` : '');
+      }
+      return createCardHTML(c);
+    }).join('');
+  }
+</script>
+</body>
+</html>
